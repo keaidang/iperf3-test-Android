@@ -35,7 +35,11 @@ class SpeedTestEngine(private val context: Context) {
     private var process: Process? = null
 
     private fun getExecutablePath(): String {
-        return File(context.applicationInfo.nativeLibraryDir, "libiperf3.so").absolutePath
+        val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libiperf3.so")
+        if (nativeLib.exists() && !nativeLib.canExecute()) {
+            nativeLib.setExecutable(true, false)
+        }
+        return nativeLib.absolutePath
     }
 
     private fun parseBandwidth(line: String): Float? {
@@ -64,10 +68,10 @@ class SpeedTestEngine(private val context: Context) {
             message.contains("unable to connect", ignoreCase = true) -> "无法连接到服务器，请确认地址和端口"
             message.contains("address already in use", ignoreCase = true) -> "端口已被占用，请更换端口"
             message.contains("connection refused", ignoreCase = true) -> "连接被拒绝，请确认服务端已开启"
-            message.contains("permission denied", ignoreCase = true) -> "执行权限不足"
+            message.contains("permission denied", ignoreCase = true) -> if (message.contains("libiperf3.so", ignoreCase = true) || message.contains("cannot run program", ignoreCase = true)) "无法执行 iperf3 核心程序（系统拒绝执行或权限不足）" else "权限不足，请检查端口或网络配置"
             message.contains("no route to host", ignoreCase = true) -> "无法路由到主机，请检查网络连接"
             message.contains("error=2", ignoreCase = true) -> "找不到 iperf3 可执行文件"
-            message.contains("error=13", ignoreCase = true) -> "没有执行权限"
+            message.contains("error=13", ignoreCase = true) -> "没有执行权限（系统拒绝运行原生程序）"
             message.contains("unable to read", ignoreCase = true) || message.contains("read:", ignoreCase = true) || message.contains("read failed", ignoreCase = true) || message.contains("read error", ignoreCase = true) || message.contains("connection reset", ignoreCase = true) -> "数据读取失败，连接已被重置或意外中断"
             message.contains("unable to write", ignoreCase = true) || message.contains("broken pipe", ignoreCase = true) || message.contains("write failed", ignoreCase = true) -> "数据写入/发送失败，连接已断开"
             message.contains("control socket has closed unexpectedly", ignoreCase = true) -> "控制连接异常关闭，测试已中断"
