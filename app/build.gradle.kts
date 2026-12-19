@@ -1,35 +1,73 @@
-import java.net.URI
 import java.io.File
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
-  alias(libs.plugins.secrets)
 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+  if (keystorePropsFile.exists()) {
+    keystorePropsFile.inputStream().use { load(it) }
+  }
+}
+val releaseKeystorePath =
+  System.getenv("KEYSTORE_PATH")
+    ?: keystoreProps.getProperty("storeFile")
+    ?: "${rootDir}/my-upload-key.jks"
+val releaseKeystoreFile = file(releaseKeystorePath)
 
 android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
+  ndkVersion = "27.3.13750724"
 
   defaultConfig {
     applicationId = "com.aistudio.pureiperf.vtzpqa"
     minSdk = 24
     targetSdk = 36
-    versionCode = 6
-    versionName = "1.5"
+    versionCode = 7
+    versionName = "1.6"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    ndk {
+      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+    }
+
+    externalNativeBuild {
+      cmake {
+        arguments += listOf(
+          "-DIPERF_OUT_DIR=${layout.buildDirectory.dir("generated/iperfJniLibs").get().asFile.absolutePath.replace("\\", "/")}"
+        )
+      }
+    }
+  }
+
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
+
+  sourceSets {
+    getByName("main") {
+      jniLibs.directories.add(layout.buildDirectory.dir("generated/iperfJniLibs").get().asFile.absolutePath)
+    }
   }
 
   signingConfigs {
     create("release") {
-      val keystorePath = System.getenv("KEYSTORE_PATH") ?: "${rootDir}/my-upload-key.jks"
-      storeFile = file(keystorePath)
-      storePassword = System.getenv("STORE_PASSWORD") ?: "android"
-      keyAlias = System.getenv("KEY_ALIAS") ?: "upload"
-      keyPassword = System.getenv("KEY_PASSWORD") ?: "android"
+      if (releaseKeystoreFile.exists()) {
+        storeFile = releaseKeystoreFile
+        storePassword = System.getenv("STORE_PASSWORD") ?: keystoreProps.getProperty("storePassword") ?: "android"
+        keyAlias = System.getenv("KEY_ALIAS") ?: keystoreProps.getProperty("keyAlias") ?: "upload"
+        keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreProps.getProperty("keyPassword") ?: "android"
+      }
     }
     create("debugConfig") {
       storeFile = file("${rootDir}/debug.keystore")
@@ -44,7 +82,9 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-      signingConfig = signingConfigs.getByName("release")
+      if (releaseKeystoreFile.exists()) {
+        signingConfig = signingConfigs.getByName("release")
+      }
     }
     debug {
       // signingConfig = signingConfigs.getByName("debugConfig")
@@ -63,53 +103,28 @@ android {
   packaging {
     jniLibs.useLegacyPackaging = true
   }
+
+  // F-Droid / IzzyOnDroid: omit Google-encrypted DEPENDENCY_INFO_BLOCK from APK/AAB
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
+  }
 }
 
-// Configure the Secrets Gradle Plugin to use .env and .env.example files
-// to match the convention used in Web projects.
-secrets {
-  propertiesFileName = ".env"
-  defaultPropertiesFileName = ".env.example"
-}
-
-tasks.register("downloadIperf3") {
-    val destDir = File("${projectDir}/src/main/jniLibs")
-    doLast {
-        val targets = mapOf(
-            "arm64-v8a" to "arm64-v8a",
-            "armeabi-v7a" to "armeabi-v7a",
-            "x86_64" to "x86_64",
-            "x86" to "x86"
-        )
-        val baseUrl = "https://raw.githubusercontent.com/davidBar-On/android-iperf3/gh-pages/libs/"
-        targets.forEach { (remoteName, localName) ->
-            val abiDir = File(destDir, localName)
-            abiDir.mkdirs()
-            val f = File(abiDir, "libiperf3.so")
-            if (!f.exists()) {
-                println("Downloading Android iperf3 for $localName...")
-                try {
-                    URI(baseUrl + remoteName + "/iperf3.21").toURL().openStream().use { input ->
-                        f.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                } catch (e: Exception) {
-                    println("Failed to download $remoteName: ${e.message}")
-                }
-            }
-        }
-    }
-}
-tasks.named("preBuild").configure {
-    dependsOn("downloadIperf3")
+// F-Droid compliance: libiperf3.so is built from the esnet/iperf git submodule
+// via Android NDK + CMake (no prebuilt binaries, no build-time downloads).
+tasks.configureEach {
+  if (name == "mergeReleaseJniLibFolders") {
+    dependsOn("externalNativeBuildRelease")
+  } else if (name == "mergeDebugJniLibFolders") {
+    dependsOn("externalNativeBuildDebug")
+  }
 }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -132,13 +147,11 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
-  // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)

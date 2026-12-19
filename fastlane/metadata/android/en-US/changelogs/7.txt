@@ -1,0 +1,3 @@
+- Build libiperf3.so from upstream esnet/iperf (v3.21) C source via Android NDK + CMake instead of bundling prebuilt binaries.
+- Remove unused Google/Firebase dependencies and disable APK dependency info block for full F-Droid compliance.
+- Add fastlane metadata (en-US / zh-CN).

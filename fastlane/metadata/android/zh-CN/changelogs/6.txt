@@ -1,0 +1,3 @@
+- 显式声明 extractNativeLibs="true"，改善部分旧系统（如 EMUI 9）下本地库执行兼容性。
+- 优化执行权限检查与错误提示逻辑。
+- 移除未使用的 Google/Firebase 依赖与插件，禁用 APK 内置依赖信息块，完善 F-Droid / IzzyOnDroid 合规配置与元数据。

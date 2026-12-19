@@ -1,0 +1,3 @@
+- Explicitly declare extractNativeLibs="true" to improve native library execution reliability on older ROMs (e.g., EMUI 9).
+- Refine execution permission checks and error reporting.
+- Clean up unused Google/Firebase dependencies and disable APK dependency info block for F-Droid/IzzyOnDroid compliance.

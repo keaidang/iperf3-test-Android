@@ -1,0 +1,8 @@
+Pure iPerf3 is a clean, ad-free Android client and server for iPerf3 network throughput testing.
+
+Features:
+- Client and server modes for LAN / WAN bandwidth testing
+- Real-time speed charts and live console output
+- Persistent test history stored locally on device (Room)
+- Configurable server address, port, protocol, duration, and parallel streams
+- Chinese and English interface support

@@ -1,0 +1,3 @@
+- 改为通过 Android NDK + CMake 从上游 esnet/iperf (v3.21) 源码直接编译生成 libiperf3.so，彻底移除预编译二进制文件。
+- 移除未使用的 Google/Firebase 依赖与插件，禁用 APK 内置依赖信息块，满足 F-Droid 官方源合规要求。
+- 补充中英文 fastlane 商店元数据。
