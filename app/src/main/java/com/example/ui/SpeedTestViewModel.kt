@@ -22,7 +22,7 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
     private val prefs = application.getSharedPreferences("SpeedTestPrefs", Context.MODE_PRIVATE)
 
     var host: String
-        get() = prefs.getString("host", "192.168.1.100") ?: "192.168.1.100"
+        get() = prefs.getString("host", "") ?: ""
         set(value) = prefs.edit().putString("host", value).apply()
 
     var port: String
