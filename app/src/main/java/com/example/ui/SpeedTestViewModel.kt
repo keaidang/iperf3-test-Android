@@ -66,23 +66,25 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun startClient(host: String, port: Int, isUpload: Boolean, threadCount: Int, duration: Int, isUdp: Boolean, udpBandwidth: String) {
         engine.startClient(host, port, isUpload, threadCount, duration, isUdp, udpBandwidth) { finalState ->
-            saveRecord(
-                TestRecord(
-                    type = "CLIENT",
-                    mode = if (isUpload) "UPLOAD" else "DOWNLOAD",
-                    targetHost = host,
-                    port = port,
-                    threadCount = threadCount,
-                    maxBandwidthMbps = finalState.maxBandwidthMbps,
-                    averageBandwidthMbps = finalState.avgBandwidthMbps,
-                    minBandwidthMbps = finalState.minBandwidthMbps,
-                    bandwidthHistoryString = finalState.bandwidthHistory.joinToString(","),
-                    protocol = if (isUdp) {
-                        if (udpBandwidth == "0" || udpBandwidth.isBlank()) "UDP (Unlimited)" else "UDP ($udpBandwidth)"
-                    } else "TCP",
-                    duration = duration
+            if (finalState.avgBandwidthMbps > 0f || finalState.bandwidthHistory.isNotEmpty()) {
+                saveRecord(
+                    TestRecord(
+                        type = "CLIENT",
+                        mode = if (isUpload) "UPLOAD" else "DOWNLOAD",
+                        targetHost = host,
+                        port = port,
+                        threadCount = threadCount,
+                        maxBandwidthMbps = finalState.maxBandwidthMbps,
+                        averageBandwidthMbps = finalState.avgBandwidthMbps,
+                        minBandwidthMbps = finalState.minBandwidthMbps,
+                        bandwidthHistoryString = finalState.bandwidthHistory.joinToString(","),
+                        protocol = if (isUdp) {
+                            if (udpBandwidth == "0" || udpBandwidth.isBlank()) "UDP (Unlimited)" else "UDP ($udpBandwidth)"
+                        } else "TCP",
+                        duration = duration
+                    )
                 )
-            )
+            }
         }
     }
 
@@ -138,5 +140,10 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             recordDao.clearHistory()
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        engine.stop()
     }
 }

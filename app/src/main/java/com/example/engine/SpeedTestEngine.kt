@@ -2,9 +2,11 @@ package com.example.engine
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -14,6 +16,8 @@ import kotlinx.coroutines.withContext
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import java.util.regex.Pattern
 
 data class SpeedTestState(
@@ -28,18 +32,78 @@ data class SpeedTestState(
 )
 
 class SpeedTestEngine(private val context: Context) {
+    companion object {
+        private const val TAG = "SpeedTestEngine"
+    }
+
     private val _state = MutableStateFlow(SpeedTestState())
     val state = _state.asStateFlow()
 
+    private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
     private var activeJob: Job? = null
+
+    @Volatile
     private var process: Process? = null
 
     private fun getExecutablePath(): String {
         val nativeLib = File(context.applicationInfo.nativeLibraryDir, "libiperf3.so")
         if (nativeLib.exists() && !nativeLib.canExecute()) {
-            nativeLib.setExecutable(true, false)
+            runCatching { nativeLib.setExecutable(true, false) }
         }
         return nativeLib.absolutePath
+    }
+
+    private fun resolveTempDir(): File {
+        val cacheDir = context.cacheDir
+        if (cacheDir != null) {
+            if (!cacheDir.exists()) {
+                cacheDir.mkdirs()
+            }
+            if (cacheDir.isDirectory && cacheDir.canWrite()) {
+                return cacheDir
+            }
+        }
+        val fallbackDir = File(context.filesDir, "tmp")
+        if (!fallbackDir.exists()) {
+            fallbackDir.mkdirs()
+        }
+        Log.w(TAG, "cacheDir unavailable or unwritable, falling back to ${fallbackDir.absolutePath}")
+        return fallbackDir
+    }
+
+    private fun createProcessBuilder(command: List<String>): ProcessBuilder {
+        val tempDir = resolveTempDir()
+        val execFile = File(command.first())
+        Log.d(
+            TAG,
+            "Launching iperf3: path=${execFile.absolutePath}, exists=${execFile.exists()}, canExecute=${execFile.canExecute()}, tmpDir=${tempDir.absolutePath}, args=${command.drop(1)}"
+        )
+        return ProcessBuilder(command).apply {
+            directory(tempDir)
+            environment().apply {
+                put("TMPDIR", tempDir.absolutePath)
+                put("TEMP", tempDir.absolutePath)
+                put("TMP", tempDir.absolutePath)
+            }
+            redirectErrorStream(true)
+        }
+    }
+
+    private fun terminateProcess(proc: Process?, waitForExit: Boolean = false) {
+        if (proc == null) return
+        try {
+            proc.destroy()
+            if (waitForExit && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && proc.isAlive) {
+                proc.waitFor(200, TimeUnit.MILLISECONDS)
+                if (proc.isAlive) {
+                    proc.destroyForcibly()
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to terminate iperf3 process cleanly", e)
+        }
     }
 
     private fun parseBandwidth(line: String): Float? {
@@ -60,84 +124,172 @@ class SpeedTestEngine(private val context: Context) {
         return null
     }
 
+    private fun isChineseLocale(): Boolean {
+        val locales = context.resources.configuration.locales
+        val lang = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !locales.isEmpty) {
+            locales[0]?.language ?: Locale.getDefault().language
+        } else {
+            Locale.getDefault().language
+        }
+        return lang.equals("zh", ignoreCase = true)
+    }
+
     private fun localizeError(message: String?): String? {
-        if (message == null) return null
-        val isZh = java.util.Locale.getDefault().language == "zh"
-        if (!isZh) return message
+        if (message.isNullOrBlank()) return null
+        val trimmed = message.trim()
+        if (!isChineseLocale()) return trimmed
         return when {
-            message.contains("unable to connect", ignoreCase = true) -> "无法连接到服务器，请确认地址和端口"
-            message.contains("address already in use", ignoreCase = true) -> "端口已被占用，请更换端口"
-            message.contains("connection refused", ignoreCase = true) -> "连接被拒绝，请确认服务端已开启"
-            message.contains("permission denied", ignoreCase = true) -> if (message.contains("libiperf3.so", ignoreCase = true) || message.contains("cannot run program", ignoreCase = true)) "无法执行 iperf3 核心程序（系统拒绝执行或权限不足）" else "权限不足，请检查端口或网络配置"
-            message.contains("no route to host", ignoreCase = true) -> "无法路由到主机，请检查网络连接"
-            message.contains("error=2", ignoreCase = true) -> "找不到 iperf3 可执行文件"
-            message.contains("error=13", ignoreCase = true) -> "没有执行权限（系统拒绝运行原生程序）"
-            message.contains("unable to read", ignoreCase = true) || message.contains("read:", ignoreCase = true) || message.contains("read failed", ignoreCase = true) || message.contains("read error", ignoreCase = true) || message.contains("connection reset", ignoreCase = true) -> "数据读取失败，连接已被重置或意外中断"
-            message.contains("unable to write", ignoreCase = true) || message.contains("broken pipe", ignoreCase = true) || message.contains("write failed", ignoreCase = true) -> "数据写入/发送失败，连接已断开"
-            message.contains("control socket has closed unexpectedly", ignoreCase = true) -> "控制连接异常关闭，测试已中断"
-            else -> message
+            trimmed.contains("unable to create a new stream", ignoreCase = true) -> {
+                val detail = trimmed.substringAfter("unable to create a new stream", "").trimStart(':', ' ', '-')
+                if (detail.isNotEmpty()) "创建测试数据流失败（临时目录或系统资源受限：$detail）"
+                else "创建测试数据流失败（临时目录或系统资源受限）"
+            }
+            trimmed.contains("error=2", ignoreCase = true) ||
+                (trimmed.contains("no such file or directory", ignoreCase = true) && trimmed.contains("libiperf3.so", ignoreCase = true)) ->
+                "找不到 iperf3 核心程序（请尝试重新安装应用）"
+            trimmed.contains("error=13", ignoreCase = true) ||
+                trimmed.contains("cannot run program", ignoreCase = true) ||
+                (trimmed.contains("permission denied", ignoreCase = true) && trimmed.contains("libiperf3.so", ignoreCase = true)) ->
+                "无法执行 iperf3 核心程序（系统拒绝运行原生程序：$trimmed）"
+            trimmed.contains("unable to connect", ignoreCase = true) ->
+                "无法连接到服务器，请确认地址和端口"
+            trimmed.contains("address already in use", ignoreCase = true) ->
+                "端口已被占用，请更换端口"
+            trimmed.contains("connection refused", ignoreCase = true) ->
+                "连接被拒绝，请确认服务端已开启"
+            trimmed.contains("no route to host", ignoreCase = true) ||
+                trimmed.contains("network is unreachable", ignoreCase = true) ->
+                "无法路由到主机，请检查网络连接"
+            trimmed.contains("temporary failure in name resolution", ignoreCase = true) ||
+                trimmed.contains("no address associated with hostname", ignoreCase = true) ||
+                trimmed.contains("name or service not known", ignoreCase = true) ||
+                trimmed.contains("nodename nor servname", ignoreCase = true) ->
+                "无法解析服务器域名，请检查地址和网络"
+            trimmed.contains("bind", ignoreCase = true) && trimmed.contains("permission denied", ignoreCase = true) ->
+                "端口绑定权限不足（请使用 1024 以上端口）"
+            trimmed.contains("permission denied", ignoreCase = true) ->
+                "权限不足（$trimmed）"
+            trimmed.contains("unable to read", ignoreCase = true) ||
+                trimmed.contains("read:", ignoreCase = true) ||
+                trimmed.contains("read failed", ignoreCase = true) ||
+                trimmed.contains("read error", ignoreCase = true) ||
+                trimmed.contains("connection reset", ignoreCase = true) ->
+                "数据读取失败，连接已被重置或意外中断"
+            trimmed.contains("unable to write", ignoreCase = true) ||
+                trimmed.contains("broken pipe", ignoreCase = true) ||
+                trimmed.contains("write failed", ignoreCase = true) ->
+                "数据写入/发送失败，连接已断开"
+            trimmed.contains("control socket has closed unexpectedly", ignoreCase = true) ->
+                "控制连接异常关闭，测试已中断"
+            else -> trimmed
         }
     }
 
     fun startServer(port: Int) {
+        val previousJob = activeJob
+        val previousProcess = process
+        previousJob?.cancel()
+        terminateProcess(previousProcess, waitForExit = false)
+
         val job = Job()
         activeJob = job
         _state.update { SpeedTestState(isRunning = true, isServer = true) }
 
-        kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO + job) {
+        engineScope.launch(job) {
+            var proc: Process? = null
             try {
+                if (previousProcess != null) {
+                    terminateProcess(previousProcess, waitForExit = true)
+                }
+
                 val execPath = getExecutablePath()
-                val pb = ProcessBuilder(execPath, "-s", "-p", port.toString(), "--forceflush")
-                pb.redirectErrorStream(true)
-                process = pb.start()
-                
+                val pb = createProcessBuilder(listOf(execPath, "-s", "-p", port.toString(), "--forceflush"))
+                proc = pb.start()
+                if (!isActive) {
+                    terminateProcess(proc, waitForExit = false)
+                    return@launch
+                }
+                process = proc
+
                 val history = mutableListOf<Float>()
-                
-                val reader = BufferedReader(InputStreamReader(process!!.inputStream))
-                while (isActive) {
-                    val line = reader.readLine() ?: break
-                    if (line.contains("error", ignoreCase = true)) {
-                        _state.update { it.copy(error = localizeError(line)) }
-                    }
-                    if (line.contains("sec") && line.contains("bits/sec")) {
-                        val mbps = parseBandwidth(line)
-                        if (mbps != null) {
-                            history.add(mbps)
-                            if (history.size > 60) history.removeAt(0)
-                            val max = history.maxOrNull() ?: 0f
-                            val min = history.minOrNull() ?: 0f
-                            val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f
-                            
-                            _state.update { it.copy(
-                                currentBandwidthMbps = mbps,
-                                minBandwidthMbps = min,
-                                maxBandwidthMbps = max,
-                                avgBandwidthMbps = avg,
-                                bandwidthHistory = history.toList()
-                            ) }
+                val recentLines = ArrayDeque<String>(6)
+
+                BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                    while (isActive) {
+                        val line = reader.readLine() ?: break
+                        if (line.isNotBlank()) {
+                            if (recentLines.size >= 6) recentLines.removeFirst()
+                            recentLines.addLast(line)
+                        }
+                        if (line.contains("error", ignoreCase = true)) {
+                            Log.e(TAG, "iperf3 error: $line")
+                            _state.update { it.copy(error = localizeError(line)) }
+                        }
+                        if (line.contains("sec") && line.contains("bits/sec")) {
+                            val mbps = parseBandwidth(line)
+                            if (mbps != null) {
+                                history.add(mbps)
+                                if (history.size > 60) history.removeAt(0)
+                                val max = history.maxOrNull() ?: 0f
+                                val min = history.minOrNull() ?: 0f
+                                val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f
+
+                                _state.update { it.copy(
+                                    currentBandwidthMbps = mbps,
+                                    minBandwidthMbps = min,
+                                    maxBandwidthMbps = max,
+                                    avgBandwidthMbps = avg,
+                                    bandwidthHistory = history.toList(),
+                                    error = null
+                                ) }
+                            }
                         }
                     }
                 }
+
+                val exitCode = proc.waitFor()
+                if (isActive && exitCode != 0 && _state.value.error == null) {
+                    val fallbackMsg = recentLines.lastOrNull() ?: "iperf3 exited with code $exitCode"
+                    Log.e(TAG, "iperf3 server exited abnormally ($exitCode): $fallbackMsg")
+                    _state.update { it.copy(error = localizeError(fallbackMsg)) }
+                }
             } catch (e: Exception) {
+                Log.e(TAG, "iperf3 execution failed", e)
                 if (isActive) {
-                    _state.update { it.copy(error = localizeError(e.message)) }
+                    _state.update { it.copy(error = localizeError(e.message ?: e.toString())) }
                 }
             } finally {
-                process?.destroy()
-                _state.update { it.copy(isRunning = false) }
+                terminateProcess(proc, waitForExit = false)
+                if (process === proc) {
+                    process = null
+                }
+                if (activeJob === job) {
+                    activeJob = null
+                    _state.update { it.copy(isRunning = false) }
+                }
             }
         }
     }
 
     fun startClient(host: String, port: Int, isUpload: Boolean, threadCount: Int, duration: Int, isUdp: Boolean, udpBandwidth: String, onComplete: (SpeedTestState) -> Unit) {
+        val previousJob = activeJob
+        val previousProcess = process
+        previousJob?.cancel()
+        terminateProcess(previousProcess, waitForExit = false)
+
         val job = Job()
         activeJob = job
         _state.update { SpeedTestState(isRunning = true, isServer = false) }
 
-        kotlinx.coroutines.GlobalScope.launch(Dispatchers.IO + job) {
+        engineScope.launch(job) {
+            var proc: Process? = null
             try {
+                if (previousProcess != null) {
+                    terminateProcess(previousProcess, waitForExit = true)
+                }
+
                 val execPath = getExecutablePath()
-                
+
                 val args = mutableListOf(execPath, "-c", host, "-p", port.toString(), "-P", threadCount.toString(), "-t", duration.toString(), "--forceflush")
                 if (!isUpload) {
                     args.add("-R")
@@ -147,65 +299,92 @@ class SpeedTestEngine(private val context: Context) {
                     args.add("-b")
                     args.add(if (udpBandwidth.isBlank()) "0" else udpBandwidth)
                 }
-                
-                val pb = ProcessBuilder(args)
-                pb.redirectErrorStream(true)
-                process = pb.start()
-                
-                val history = mutableListOf<Float>()
-                
-                val reader = BufferedReader(InputStreamReader(process!!.inputStream))
-                while (isActive) {
-                    val line = reader.readLine() ?: break
-                    if (line.contains("error", ignoreCase = true)) {
-                        _state.update { it.copy(error = localizeError(line)) }
-                    }
-                    // Avoid catching sender/receiver summary lines directly, but grab interval sums if parallel
-                    if (line.contains("sec") && line.contains("bits/sec") && (!line.contains("sender") && !line.contains("receiver"))) {
-                        // If P > 1, we want the [SUM] lines, else the specific thread line
-                        if (threadCount > 1 && !line.contains("[SUM]")) continue
 
-                        val mbps = parseBandwidth(line)
-                        if (mbps != null) {
-                            history.add(mbps)
-                            if (history.size > 60) history.removeAt(0)
-                            val max = history.maxOrNull() ?: 0f
-                            val min = history.minOrNull() ?: 0f
-                            val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f
-                            
-                            _state.update { it.copy(
-                                currentBandwidthMbps = mbps,
-                                minBandwidthMbps = min,
-                                maxBandwidthMbps = max,
-                                avgBandwidthMbps = avg,
-                                bandwidthHistory = history.toList()
-                            ) }
+                val pb = createProcessBuilder(args)
+                proc = pb.start()
+                if (!isActive) {
+                    terminateProcess(proc, waitForExit = false)
+                    return@launch
+                }
+                process = proc
+
+                val history = mutableListOf<Float>()
+                val recentLines = ArrayDeque<String>(6)
+
+                BufferedReader(InputStreamReader(proc.inputStream)).use { reader ->
+                    while (isActive) {
+                        val line = reader.readLine() ?: break
+                        if (line.isNotBlank()) {
+                            if (recentLines.size >= 6) recentLines.removeFirst()
+                            recentLines.addLast(line)
+                        }
+                        if (line.contains("error", ignoreCase = true)) {
+                            Log.e(TAG, "iperf3 error: $line")
+                            _state.update { it.copy(error = localizeError(line)) }
+                        }
+                        // Avoid catching sender/receiver summary lines directly, but grab interval sums if parallel
+                        if (line.contains("sec") && line.contains("bits/sec") && (!line.contains("sender") && !line.contains("receiver"))) {
+                            // If P > 1, we want the [SUM] lines, else the specific thread line
+                            if (threadCount > 1 && !line.contains("[SUM]")) continue
+
+                            val mbps = parseBandwidth(line)
+                            if (mbps != null) {
+                                history.add(mbps)
+                                if (history.size > 60) history.removeAt(0)
+                                val max = history.maxOrNull() ?: 0f
+                                val min = history.minOrNull() ?: 0f
+                                val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f
+
+                                _state.update { it.copy(
+                                    currentBandwidthMbps = mbps,
+                                    minBandwidthMbps = min,
+                                    maxBandwidthMbps = max,
+                                    avgBandwidthMbps = avg,
+                                    bandwidthHistory = history.toList()
+                                ) }
+                            }
                         }
                     }
                 }
-                
+
                 // wait for exit
-                process?.waitFor()
-                
+                val exitCode = proc.waitFor()
+                if (isActive && exitCode != 0 && _state.value.error == null) {
+                    val fallbackMsg = recentLines.lastOrNull() ?: "iperf3 exited with code $exitCode"
+                    Log.e(TAG, "iperf3 client exited abnormally ($exitCode): $fallbackMsg")
+                    _state.update { it.copy(error = localizeError(fallbackMsg)) }
+                }
+
                 val finalState = _state.value
                 withContext(Dispatchers.Main) {
                     onComplete(finalState)
                 }
-                
+
             } catch (e: Exception) {
+                Log.e(TAG, "iperf3 execution failed", e)
                 if (isActive) {
-                    _state.update { it.copy(error = localizeError(e.message)) }
+                    _state.update { it.copy(error = localizeError(e.message ?: e.toString())) }
                 }
             } finally {
-                process?.destroy()
-                _state.update { it.copy(isRunning = false) }
+                terminateProcess(proc, waitForExit = false)
+                if (process === proc) {
+                    process = null
+                }
+                if (activeJob === job) {
+                    activeJob = null
+                    _state.update { it.copy(isRunning = false) }
+                }
             }
         }
     }
 
     fun stop() {
-        activeJob?.cancel()
-        process?.destroy()
+        val job = activeJob
+        val proc = process
+        activeJob = null
+        process = null
+        job?.cancel()
+        terminateProcess(proc, waitForExit = false)
         _state.update { it.copy(isRunning = false, error = null) }
     }
 }

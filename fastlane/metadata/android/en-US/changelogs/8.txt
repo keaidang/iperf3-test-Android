@@ -1,0 +1,3 @@
+- Fix iPerf3 stream creation failure on Android 12 and below by configuring TMPDIR/TEMP/TMP to the app's private cache directory.
+- Improve error classification, diagnostic logging, and background process cleanup.
+- Remove default pre-filled server IP to make TV/remote input easier.
