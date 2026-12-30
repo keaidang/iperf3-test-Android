@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,7 +29,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -37,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.keaidang.iperf3.data.TestRecord
@@ -45,6 +51,85 @@ import com.keaidang.iperf3.ui.theme.MyApplicationTheme
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
+
+private val TvFocusBorderColor = Color(0xFFFFD54F)
+private val TvFocusInnerContrastColor = Color(0xCC0D111A)
+private val TvFocusOverlayColor = Color(0x28FFD54F)
+
+@Composable
+private fun Modifier.tvFocusHighlight(
+    cornerRadius: Dp = 12.dp,
+    borderWidth: Dp = 3.dp,
+    overlayTint: Boolean = true
+): Modifier {
+    var isFocused by remember { mutableStateOf(false) }
+    return this
+        .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
+        .drawWithContent {
+            drawContent()
+            if (isFocused) {
+                val radiusPx = cornerRadius.toPx()
+                val strokePx = borderWidth.toPx()
+                val halfStroke = strokePx / 2f
+                val rectSize = Size(
+                    width = (size.width - strokePx).coerceAtLeast(0f),
+                    height = (size.height - strokePx).coerceAtLeast(0f)
+                )
+                if (overlayTint) {
+                    drawRoundRect(
+                        color = TvFocusOverlayColor,
+                        cornerRadius = CornerRadius(radiusPx, radiusPx)
+                    )
+                }
+                val innerStrokePx = 1.5.dp.toPx()
+                val innerInset = strokePx + innerStrokePx / 2f
+                if (size.width > innerInset * 2 && size.height > innerInset * 2) {
+                    drawRoundRect(
+                        color = TvFocusInnerContrastColor,
+                        topLeft = Offset(innerInset, innerInset),
+                        size = Size(size.width - innerInset * 2, size.height - innerInset * 2),
+                        cornerRadius = CornerRadius((radiusPx - strokePx).coerceAtLeast(0f)),
+                        style = Stroke(width = innerStrokePx)
+                    )
+                }
+                drawRoundRect(
+                    color = TvFocusBorderColor,
+                    topLeft = Offset(halfStroke, halfStroke),
+                    size = rectSize,
+                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    style = Stroke(width = strokePx)
+                )
+            }
+        }
+}
+
+@Composable
+private fun TvFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    labelText: String,
+    modifier: Modifier = Modifier
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(labelText) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = if (isFocused) TvFocusBorderColor else MaterialTheme.colorScheme.outline,
+            selectedBorderColor = if (isFocused) TvFocusBorderColor else MaterialTheme.colorScheme.primary,
+            borderWidth = if (isFocused) 3.dp else 1.dp,
+            selectedBorderWidth = if (isFocused) 3.dp else 1.5.dp
+        ),
+        modifier = modifier.onFocusChanged { isFocused = it.isFocused || it.hasFocus }
+    )
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -70,7 +155,10 @@ class MainActivity : ComponentActivity() {
                             },
                             actions = {
                                 Box {
-                                    IconButton(onClick = { showLangMenu = true }) {
+                                    IconButton(
+                                        onClick = { showLangMenu = true },
+                                        modifier = Modifier.tvFocusHighlight(cornerRadius = 24.dp)
+                                    ) {
                                         Icon(Icons.Default.Language, contentDescription = "Language")
                                     }
                                     DropdownMenu(
@@ -82,18 +170,23 @@ class MainActivity : ComponentActivity() {
                                             onClick = {
                                                 setLocale("en")
                                                 showLangMenu = false
-                                            }
+                                            },
+                                            modifier = Modifier.tvFocusHighlight(cornerRadius = 8.dp)
                                         )
                                         DropdownMenuItem(
                                             text = { Text("中文") },
                                             onClick = {
                                                 setLocale("zh")
                                                 showLangMenu = false
-                                            }
+                                            },
+                                            modifier = Modifier.tvFocusHighlight(cornerRadius = 8.dp)
                                         )
                                     }
                                 }
-                                IconButton(onClick = { viewModel.clearHistory() }) {
+                                IconButton(
+                                    onClick = { viewModel.clearHistory() },
+                                    modifier = Modifier.tvFocusHighlight(cornerRadius = 24.dp)
+                                ) {
                                     Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.clear_history))
                                 }
                             }
@@ -245,10 +338,18 @@ fun TestConfigurationView(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         TabRow(selectedTabIndex = if (isClientMode) 0 else 1, modifier = Modifier.fillMaxWidth()) {
-            Tab(selected = isClientMode, onClick = { onModeChange(true) }) {
+            Tab(
+                selected = isClientMode,
+                onClick = { onModeChange(true) },
+                modifier = Modifier.tvFocusHighlight(cornerRadius = 8.dp)
+            ) {
                 Text(stringResource(R.string.client), modifier = Modifier.padding(16.dp))
             }
-            Tab(selected = !isClientMode, onClick = { onModeChange(false) }) {
+            Tab(
+                selected = !isClientMode,
+                onClick = { onModeChange(false) },
+                modifier = Modifier.tvFocusHighlight(cornerRadius = 8.dp)
+            ) {
                 Text(stringResource(R.string.server), modifier = Modifier.padding(16.dp))
             }
         }
@@ -260,6 +361,10 @@ fun TestConfigurationView(
                 value = host,
                 onValueChange = { host = it },
                 label = { Text(stringResource(R.string.server_ip_hint)) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = TvFocusBorderColor,
+                    focusedLabelColor = TvFocusBorderColor
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -269,6 +374,10 @@ fun TestConfigurationView(
                 onValueChange = { port = it },
                 label = { Text(stringResource(R.string.port_hint)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = TvFocusBorderColor,
+                    focusedLabelColor = TvFocusBorderColor
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -276,16 +385,16 @@ fun TestConfigurationView(
             
             // Upload / Download direction toggle
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                FilterChip(
+                TvFilterChip(
                     selected = isUpload,
                     onClick = { isUpload = true },
-                    label = { Text(stringResource(R.string.upload)) },
+                    labelText = stringResource(R.string.upload),
                     modifier = Modifier.padding(end = 8.dp)
                 )
-                FilterChip(
+                TvFilterChip(
                     selected = !isUpload,
                     onClick = { isUpload = false },
-                    label = { Text(stringResource(R.string.download)) }
+                    labelText = stringResource(R.string.download)
                 )
             }
             
@@ -293,16 +402,16 @@ fun TestConfigurationView(
             
             // TCP / UDP Protocol toggle
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                FilterChip(
+                TvFilterChip(
                     selected = !isUdp,
                     onClick = { isUdp = false },
-                    label = { Text("TCP") },
+                    labelText = "TCP",
                     modifier = Modifier.padding(end = 8.dp)
                 )
-                FilterChip(
+                TvFilterChip(
                     selected = isUdp,
                     onClick = { isUdp = true },
-                    label = { Text("UDP") }
+                    labelText = "UDP"
                 )
             }
 
@@ -312,6 +421,10 @@ fun TestConfigurationView(
                     value = udpBandwidth,
                     onValueChange = { udpBandwidth = it },
                     label = { Text(stringResource(R.string.udp_bandwidth_hint)) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = TvFocusBorderColor,
+                        focusedLabelColor = TvFocusBorderColor
+                    ),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -324,7 +437,7 @@ fun TestConfigurationView(
                 onValueChange = { threadCount = it },
                 valueRange = 1f..64f,
                 steps = 63,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().tvFocusHighlight(cornerRadius = 12.dp)
             )
             
             Spacer(modifier = Modifier.height(16.dp))
@@ -334,7 +447,7 @@ fun TestConfigurationView(
                 onValueChange = { duration = it },
                 valueRange = 1f..120f,
                 steps = 119,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().tvFocusHighlight(cornerRadius = 12.dp)
             )
             
             Spacer(modifier = Modifier.height(24.dp))
@@ -344,7 +457,7 @@ fun TestConfigurationView(
                     val p = port.toIntOrNull() ?: 5201
                     onStartClient(host, p, isUpload, threadCount.toInt(), duration.toInt(), isUdp, udpBandwidth) 
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp)
+                modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -356,6 +469,10 @@ fun TestConfigurationView(
                 onValueChange = { port = it },
                 label = { Text(stringResource(R.string.listen_port_hint)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = TvFocusBorderColor,
+                    focusedLabelColor = TvFocusBorderColor
+                ),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -365,7 +482,7 @@ fun TestConfigurationView(
                     val p = port.toIntOrNull() ?: 5201
                     onStartServer(p) 
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp)
+                modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
             ) {
                 Icon(Icons.Default.NetworkCheck, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -500,7 +617,7 @@ fun ActiveTestView(
         Button(
             onClick = onStop, 
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.fillMaxWidth().height(56.dp)
+            modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
         ) {
             Icon(Icons.Default.Stop, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
@@ -528,10 +645,14 @@ fun HistoryCard(record: TestRecord, onClick: () -> Unit, modifier: Modifier = Mo
     val datePattern = if (isZh) "yyyy-MM-dd HH:mm" else "MMM dd, HH:mm"
     val date = SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(record.timestamp))
 
+    var isFocused by remember { mutableStateOf(false) }
+
     Card(
         modifier = modifier
             .fillMaxWidth()
+            .onFocusChanged { isFocused = it.isFocused || it.hasFocus }
             .clickable { onClick() },
+        border = if (isFocused) BorderStroke(3.dp, TvFocusBorderColor) else null,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
@@ -686,7 +807,10 @@ fun HistoryDetailDialog(record: TestRecord, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.tvFocusHighlight(cornerRadius = 20.dp)
+            ) {
                 Text(stringResource(R.string.close))
             }
         }

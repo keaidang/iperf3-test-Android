@@ -1,0 +1,1 @@
+- Add high-contrast focus borders across all controls for easier Android TV / D-pad remote navigation.
