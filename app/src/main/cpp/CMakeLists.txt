@@ -51,6 +51,10 @@ target_compile_definitions(iperf3 PRIVATE
 target_compile_options(iperf3 PRIVATE
     -fPIE
     -O2
+    -g0
+    "-ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=."
+    "-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}=."
+    "-ffile-prefix-map=${CMAKE_ANDROID_NDK}=/ndk"
     -Wno-unused-parameter
     -Wno-sign-compare
 )
@@ -58,6 +62,7 @@ target_compile_options(iperf3 PRIVATE
 target_link_options(iperf3 PRIVATE
     -pie
     -Wl,-z,max-page-size=16384
+    -Wl,--build-id=none
 )
 
 # Output as libiperf3.so into the ABI directory so Android packages it in nativeLibraryDir

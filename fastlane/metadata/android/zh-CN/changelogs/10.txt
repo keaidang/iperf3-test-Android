@@ -1,0 +1,1 @@
+- 启用确定性 NDK/CMake 与 Gradle 构建并接入 GitHub Actions Linux 发布流，支持 F-Droid 可复现构建（Reproducible Builds）。
