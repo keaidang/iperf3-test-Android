@@ -1,0 +1,1 @@
+- Enable R8 code and resource shrinking for release builds, significantly reducing APK size.
