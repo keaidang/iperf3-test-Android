@@ -1,4 +1,4 @@
-package com.example
+package com.keaidang.iperf3
 
 import android.app.LocaleManager
 import android.os.Build
@@ -39,9 +39,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.TestRecord
-import com.example.ui.SpeedTestViewModel
-import com.example.ui.theme.MyApplicationTheme
+import com.keaidang.iperf3.data.TestRecord
+import com.keaidang.iperf3.ui.SpeedTestViewModel
+import com.keaidang.iperf3.ui.theme.MyApplicationTheme
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
@@ -377,7 +377,7 @@ fun TestConfigurationView(
 
 @Composable
 fun ActiveTestView(
-    state: com.example.engine.SpeedTestState,
+    state: com.keaidang.iperf3.engine.SpeedTestState,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {

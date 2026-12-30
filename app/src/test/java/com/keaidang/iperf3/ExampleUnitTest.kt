@@ -1,4 +1,4 @@
-package com.example
+package com.keaidang.iperf3
 
 import org.junit.Assert.*
 import org.junit.Test

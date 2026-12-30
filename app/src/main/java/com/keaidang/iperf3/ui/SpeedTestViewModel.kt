@@ -1,12 +1,12 @@
-package com.example.ui
+package com.keaidang.iperf3.ui
 
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.data.AppDatabase
-import com.example.data.TestRecord
-import com.example.engine.SpeedTestEngine
+import com.keaidang.iperf3.data.AppDatabase
+import com.keaidang.iperf3.data.TestRecord
+import com.keaidang.iperf3.engine.SpeedTestEngine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
