@@ -1,161 +1,146 @@
-# Pure iPerf3 (纯粹 iPerf3)
+# Pure iPerf3
 
-[English](#english) | [中文](#chinese)
+**简体中文** | [English](README_EN.md)
 
----
+[![Release](https://img.shields.io/github/v/release/keaidang/iperf3-test-Android?label=Release)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
+[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-3DDC84.svg?logo=android&logoColor=white)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
+[![iPerf3](https://img.shields.io/badge/iPerf3-3.21-orange.svg)](https://github.com/esnet/iperf)
 
-<a name="english"></a>
-## English
+**Pure iPerf3** 是一款纯净、无广告、完全开源的 Android 网络带宽测速工具，内置由官方 [`esnet/iperf`](https://github.com/esnet/iperf)（v3.21）源码通过 Android NDK 直接编译的核心引擎。
 
-**Pure iPerf3** is a lightweight, ad-free, and fully open-source Android wrapper for the industry-standard network utility `iperf3`. Built using modern Android architecture, it enables you to perform standard network bandwidth testing in both client and server modes directly from your mobile device.
-
----
-
-### 🌟 Features
-
-* **Ad-Free & Clean UI:** A modern, minimalist user interface designed using Jetpack Compose and Material 3 design systems.
-* **Dual Modes Support:**
-  * **Client Mode:** Run tests against remote iPerf3 servers. Fully customize the port, direction (upload/download), and parallel streams (1 to 64 threads).
-  * **Server Mode:** Run your Android device as an iPerf3 server listening on a custom port to test throughput from other devices.
-* **TCP / UDP Protocol Toggle:** 
-  * Select between TCP and UDP protocols for testing.
-  * **Custom UDP Bandwidth Limit:** Allows setting custom UDP bandwidth limits (e.g. `0` for unlimited, `10M`, `100M`) to easily test UDP network capacity and bypass the default 1 Mbps limit.
-* **Adjustable Test Duration:** Fine-tune test duration (iterations) between `1s` and `120s` with a precise `1s` step size (default is `10s`).
-* **Real-time Visualizations:**
-  * Displays real-time bandwidth (Mbps) dynamically during active tests.
-  * Canvas-based chart visualizing bandwidth fluctuations.
-  * Detailed real-time interval table showing second-by-second throughput.
-* **Local Test History & Interval Details Popup:** 
-  * Automatically persists test results into a local Room database.
-  * Show records containing host, port, average bandwidth, peak bandwidth, minimum bandwidth, thread count, protocol (with UDP limit details), test duration, and timestamp.
-  * **Clickable History Details Dialog:** Tap any history card to view a scrollable list of second-by-second throughput intervals, peak speed, minimum speed, average speed, and timestamp.
-* **Advanced Error Handling & Translation:** Detects common socket failures (connection refused, timeout, reset, stream read/write issues, broken pipe) and translates them into user-friendly Chinese when the system locale is set to Chinese.
-* **Localization:** Supports English and Simplified Chinese (auto-detects system locales, with manual dropdown switches).
+支持 **客户端 / 服务端双模式**、**上传 / 下载测速**、**TCP / UDP 协议切换与自定义 UDP 带宽限制**、**1–64 并发线程**、**1–120 秒时长调节**、**实时速率曲线** 与 **本地历史记录 / 区间详情**，兼容手机与 Android TV，支持中英文一键切换。
 
 ---
 
-### 🛠️ Architecture Details
+## 界面预览
 
-* **UI Framework:** Jetpack Compose (Declarative UI) with Material 3.
-* **Architecture Pattern:** MVVM (Model-View-ViewModel) using Kotlin Coroutines and Flows for state management.
-* **Local Storage:** Room Database (SQLite abstraction) version 4 with destructive migration fallback for storing test records.
-* **Core Speed Engine:** The application invokes a native compiled static `iperf3` binary (`libiperf3.so`) packaged within `jniLibs`. The wrapper uses Java `ProcessBuilder` to start the engine and reads standard output in real-time.
-  * **NDK/Bionic Static Binaries:** Uses binaries precompiled for the Android NDK environment (compiled from `davidBar-On/android-iperf3` source, supporting version `3.21`), avoiding linking errors on Android libc (Bionic) that occur when using standard Linux static binaries.
-  * **Packaging and Executables:** Supports `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `x86`. Native library extraction is forced (`android:extractNativeLibs="true"` in Manifest) to ensure the binary runs directly from the Android filesystem.
-
----
-
-### 🚀 Build & Compilation Instructions
-
-#### Prerequisites
-* **JDK 17 or Java 24** installed.
-* **Android SDK** installed (Platform API 36 or higher).
-* Local Android SDK path configured in `local.properties` (e.g. `sdk.dir=C\:\\Users\\YourUsername\\AppData\\Local\\Android\\Sdk`).
-
-#### 1. Compiling Debug APK
-In the project root, run the Gradle wrapper command to output a Debug APK:
-* **Windows (PowerShell/CMD):**
-  ```powershell
-  .\gradlew.bat assembleDebug
-  ```
-* **Linux / macOS (Bash/Zsh):**
-  ```bash
-  ./gradlew assembleDebug
-  ```
-* **Output Path:** `app/build/outputs/apk/debug/app-debug.apk`
-
-#### 2. Compiling Signed Release APK
-The project contains a pre-configured keystore configuration in `app/build.gradle.kts` referencing a self-signed key (`my-upload-key.jks`) located in the project root.
-* **Windows (PowerShell/CMD):**
-  ```powershell
-  .\gradlew.bat assembleRelease
-  ```
-* **Linux / macOS (Bash/Zsh):**
-  ```bash
-  ./gradlew assembleRelease
-  ```
-* **Output Path:** `app/build/outputs/apk/release/app-release.apk`
+<table>
+  <tr>
+    <td align="center"><img src="docs/screenshots/client-tcp.jpg" width="200" alt="客户端 TCP 测速" /><br /><sub><b>客户端 · TCP 测速</b></sub></td>
+    <td align="center"><img src="docs/screenshots/client-udp.jpg" width="200" alt="客户端 UDP 限速" /><br /><sub><b>客户端 · UDP 限速</b></sub></td>
+    <td align="center"><img src="docs/screenshots/server-config.jpg" width="200" alt="服务端端口监听" /><br /><sub><b>服务端 · 端口监听</b></sub></td>
+    <td align="center"><img src="docs/screenshots/live-monitor.jpg" width="200" alt="实时带宽监控" /><br /><sub><b>实时带宽监控</b></sub></td>
+  </tr>
+</table>
 
 ---
 
-<a name="chinese"></a>
-## 中文
+## 核心功能
 
-**Pure iPerf3** 是一款轻量、无广告且完全开源的 Android 网速测试工具。它基于行业标准的网络测试工具 `iperf3` 开发，并采用现代安卓技术栈进行封装。支持在移动设备上以**客户端（Client）**或**服务端（Server）**模式运行，方便您评估局域网或广域网吞吐量性能。
-
----
-
-### 🌟 核心功能
-
-* **纯净无广告**：基于 Jetpack Compose 与 Material 3 设计语言构建的现代扁平化界面，绝无广告打扰。
-* **双模式测速**：
-  * **客户端模式**：向远程 iPerf3 服务端发起测速，支持配置自定义端口、测试方向（上传/下载）以及多线程并发数（支持 1 - 64 线程）。
-  * **服务端模式**：在手机端开启 iPerf3 监听服务，无需指定协议类型，自动接受来自局域网内其他 TCP/UDP 客户端的连接。
-* **TCP / UDP 协议切换与 UDP 带宽限制**：
-  * 支持自由切换 TCP 和 UDP 协议。
-  * **UDP 带宽限制调节**：iPerf3 默认 UDP 速率仅有 1 Mbps，应用提供带宽限制输入框（支持输入 `0` 表示不限速，或 `10M`、`100M`、`1G` 等标准单位进行吞吐量压测）。
-* **单次测试时长（次数）精细化调节**：
-  * 支持以 `1s` 为步长精细调节测试时间 `1s - 120s`（默认为 `10s`，即测量获取 10 次区间速率数据）。
-* **实时图表与数据看板**：
-  * 实时显示当前带宽速度（Mbps）。
-  * 基于 Canvas 绘制的动态实时带宽波动曲线图。
-  * 实时展示每秒测速区间（Interval）的具体吞吐速度和传输速率。
-* **本地历史记录与详情弹窗**：
-  * 使用本地 Room 数据库自动保存每一次的测速结果。
-  * 记录内容包括：测试端模式、上传/下载方向、端口、目标主机、并发线程数、协议（带UDP限速值）、测试时长、平均带宽、峰值带宽、最低带宽及测速时间。
-  * **可点击的历史记录详情弹窗**：点击历史记录卡片，会以优雅的垂直布局（大字体数字，配合下方 Mbps 单位标签）清晰显示平均、峰值和最低带宽，并提供可滚动的每秒区间（0.00-1.00s 等）具体传输数据。
-* **异常与手动停止报错拦截**：
-  * 增加了针对 `Connection reset by peer`、`broken pipe` 或控制套接字提前关闭等异常网络中断的完全中文翻译提示。
-  * 优化了手动点击“停止测速”的逻辑，提前取消协程 Job，完美拦截并屏蔽因手动终止 iperf3 进程导致的 Java 流关闭异常，避免报错横幅干扰界面。
+- **客户端模式**：连接任意远程 `iperf3` 服务端，自定义服务器 IP / 域名、端口（默认 `5201`）以及测试方向（上传 / 下载）。
+- **服务端模式**：将手机或电视作为 `iperf3` 监听端，自定义端口接收来自其他设备的 TCP / UDP 测速请求。
+- **TCP / UDP 协议与带宽限制**：自由切换 TCP 与 UDP；UDP 模式支持自定义带宽上限（`0` 表示不限速，或填 `10M`、`100M`、`1G` 等，突破默认 1 Mbps 限制）。
+- **并发线程调节**：支持 `1–64` 线程并发测试，满足千兆及多千兆局域网压测需求。
+- **测试时长调节**：以 `1` 秒为步长调节 `1–120` 秒测试时长（默认 `10` 秒）。
+- **实时曲线与数据看板**：动态展示瞬时、平均、最小、峰值带宽（Mbps）、实时波动曲线与每秒区间速率表。
+- **本地历史记录与详情弹窗**：基于 Room 自动保存测速记录（类型、方向、地址端口、线程数、均值/峰值/最小值、时间）；点击卡片可查看完整每秒区间详情。
+- **智能错误诊断**：针对端口未开、代理/转发立即断开、连接被拒、超时、域名解析失败、服务端正忙、非 iPerf3 端口及空地址输入等场景给出清晰的中文排查提示。
+- **中英文切换**：自动跟随系统语言，支持右上角一键切换简体中文 / English。
+- **纯净合规**：无广告、无跟踪、无冗余 Google/Firebase 依赖，核心引擎从源码编译，符合 F-Droid 合规要求。
 
 ---
 
-### 🛠️ 技术架构
+## 下载安装
 
-* **界面框架**：Jetpack Compose (声明式 UI) 与 Material Design 3 风格。
-* **架构模式**：MVVM 架构，使用 Kotlin 协程 (Coroutines) 与数据流 (Flows) 进行响应式状态管理。
-* **数据持久化**：使用 Room 数据库版本 4，并开启了破坏性迁移机制。
-* **核心测速引擎**：
-  * **Android 专有静态编译二进制文件**：项目在 `jniLibs` 中内置了专为 Android 编译的静态 iPerf3 二进制文件（支持 3.21，源自 `davidBar-On/android-iperf3`），从而解决了标准 Linux 静态二进制文件在 Android libc (Bionic) 环境下的动态链接器/执行格式兼容性错误。
-  * **进程调用机制**：业务层通过 Java 的 `ProcessBuilder` 启动该进程，通过管道读取标准输出流，并在协程中实时解析出瞬时带宽数据。在清单文件中声明了 `android:extractNativeLibs="true"`，强迫系统在安装时将 `libiperf3.so` 解压为具备可执行权限的物理文件。
+前往 [GitHub Releases](https://github.com/keaidang/iperf3-test-Android/releases/latest) 下载最新 `app-release.apk`。
+
+- **最低系统**：Android 7.0（API 24）
+- **支持架构**：`arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86`
 
 ---
 
-### 🚀 编译与构建指南
+## 快速使用
 
-#### 环境准备
-* 已经安装 **JDK 17 或 Java 24**。
-* 已经安装 **Android SDK**（支持平台 API 36 或以上）。
-* 在本地 `local.properties` 中正确配置您的 Android SDK 路径。
+### 客户端测速（手机/TV → 电脑、NAS 或路由器）
 
-#### 1. 编译 Debug 测试包 (APK)
-在项目根目录下打开终端，执行构建指令：
-* **Windows 系统 (PowerShell 或 CMD)：**
-  ```powershell
-  .\gradlew.bat assembleDebug
-  ```
-* **Linux 或 macOS 系统 (Terminal)：**
-  ```bash
-  ./gradlew assembleDebug
-  ```
-* **生成的 APK 路径：** `app/build/outputs/apk/debug/app-debug.apk`
+1. 在对端设备启动 `iperf3` 服务端：
+   ```bash
+   iperf3 -s -p 5201
+   ```
+2. 打开 Pure iPerf3，选择「客户端」标签，输入对端 IP / 域名与端口。
+3. 按需选择上传/下载、TCP/UDP（UDP 可自定义带宽限制）、并发线程与测试时长，点击「开始测速」。
 
-#### 2. 编译正式签名发布包 (Release APK)
-项目已在 `app/build.gradle.kts` 中配置好发布版签名，将使用根目录下的自签名密钥 `my-upload-key.jks`（别名：`upload`，密码：`android`）进行打包：
-* **Windows 系统 (PowerShell 或 CMD)：**
-  ```powershell
-  .\gradlew.bat assembleRelease
-  ```
-* **Linux 或 macOS 系统 (Terminal)：**
-  ```bash
-  ./gradlew assembleRelease
-  ```
-* **生成的 APK 路径：** `app/build/outputs/apk/release/app-release.apk`
+### 服务端监听（电脑/其他设备 → 手机/TV）
+
+1. 打开 Pure iPerf3，切换到「服务端」标签，输入监听端口（默认 `5201`），点击「开启服务」。
+2. 在其他设备发起测速：
+   ```bash
+   iperf3 -c <手机或TV的IP> -p 5201
+   ```
 
 ---
 
-## 📄 License & Attribution
+## 技术架构
 
-* **Pure iPerf3 UI Wrapper:** Distributed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for more information.
-* **iPerf3 Core:** `iperf3` is licensed under the **3-clause BSD License**. It is compiled statically and packaged as-is. All credits belong to the [ESnet iPerf3 development team](https://github.com/esnet/iperf3).
-* **Android Native iPerf3 Binary:** Precompiled for Android Bionic/NDK environments, sourced from the [davidBar-On/android-iperf3 repository](https://github.com/davidBar-On/android-iperf3) under the BSD License.
+| 模块 | 实现 |
+| --- | --- |
+| UI 框架 | Jetpack Compose + Material 3（深色/浅色自适应） |
+| 架构模式 | MVVM + Kotlin Coroutines / StateFlow |
+| 本地存储 | Room（SQLite）v4 |
+| 测速引擎 | Git Submodule 引入上游 [`esnet/iperf`](https://github.com/esnet/iperf) v3.21，经 Android NDK 27 + CMake 编译为 `libiperf3.so`（支持 16KB 页对齐） |
+| 兼容与运行 | `android:extractNativeLibs="true"` + 显式注入私有 `TMPDIR` / `TEMP` / `TMP`，完整兼容 Android 7–16（含 Android 12 及以下设备） |
+
+---
+
+## 从源码构建
+
+### 环境要求
+
+- **JDK 17**
+- **Android SDK**（API 36）
+- **Android NDK** `27.3.13750724` 与 **CMake** `3.22.1`
+- 在项目根目录 `local.properties` 配置 `sdk.dir`
+
+### 克隆仓库（含 iperf3 子模块）
+
+```bash
+git clone --recursive https://github.com/keaidang/iperf3-test-Android.git
+cd iperf3-test-Android
+```
+
+### 编译 Debug 包
+
+```powershell
+# Windows (PowerShell / CMD)
+.\gradlew.bat assembleDebug
+```
+
+```bash
+# Linux / macOS
+./gradlew assembleDebug
+```
+
+输出路径：`app/build/outputs/apk/debug/app-debug.apk`
+
+### 编译 Release 签名包
+
+在根目录创建 `keystore.properties`（或通过环境变量 `KEYSTORE_PATH`、`STORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD` 传入）：
+
+```properties
+storeFile=path/to/your-release.jks
+storePassword=your-store-password
+keyAlias=your-key-alias
+keyPassword=your-key-password
+```
+
+然后执行：
+
+```powershell
+# Windows (PowerShell / CMD)
+.\gradlew.bat assembleRelease
+```
+
+```bash
+# Linux / macOS
+./gradlew assembleRelease
+```
+
+输出路径：`app/build/outputs/apk/release/app-release.apk`
+
+---
+
+## 开源协议
+
+- **Pure iPerf3（Android 应用与封装层）**：基于 [Apache License 2.0](LICENSE) 开源。
+- **iPerf3 核心引擎**：基于 **3-Clause BSD License** 开源，版权归 [ESnet / esnet/iperf](https://github.com/esnet/iperf) 开发团队所有。

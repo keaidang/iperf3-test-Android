@@ -1,0 +1,3 @@
+- Migrate application ID to com.keaidang.iperf3 and clean up build config/dependencies for F-Droid compliance (fresh install required when upgrading from v1.7 or earlier).
+- Distinguish immediate handshake disconnects from mid-test drops so unopened servers behind proxies/port-forwarding show actionable hints.
+- Add clearer error messages for server busy, non-iPerf3 ports, connection timeouts, DNS failures, and empty host input.
