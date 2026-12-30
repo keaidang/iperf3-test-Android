@@ -3,13 +3,16 @@
 [简体中文](README.md) | **English**
 
 [![Release](https://img.shields.io/github/v/release/keaidang/iperf3-test-Android?label=Release)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
+[![APK Size](https://img.shields.io/badge/APK-~1.37%20MB-brightgreen.svg)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-3DDC84.svg?logo=android&logoColor=white)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
 [![iPerf3](https://img.shields.io/badge/iPerf3-3.21-orange.svg)](https://github.com/esnet/iperf)
 
-**Pure iPerf3** is a clean, ad-free, open-source Android network bandwidth testing tool powered by [`esnet/iperf`](https://github.com/esnet/iperf) (v3.21), built directly from source with the Android NDK.
+**Pure iPerf3** is an **ultra-tiny, effortless, clean, open-source** Android network bandwidth testing tool powered by [`esnet/iperf`](https://github.com/esnet/iperf) (v3.21), built directly from source with the Android NDK.
 
-It supports **Client and Server modes**, **Upload / Download testing**, **TCP / UDP protocols with custom UDP bandwidth limits**, **1–64 parallel threads**, **1–120 second duration control**, **real-time speed charts**, and **local test history with per-second interval details**. Compatible with phones and Android TV, with one-tap Chinese/English switching.
+- **Ultra-Tiny (~1.37 MB Universal APK)**: Ships native `esnet/iperf` v3.21 binaries for all 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`) alongside a modern Jetpack Compose Material 3 UI. R8 code and resource shrinking cuts the APK size by **~87%** (from ~11.15 MB down to **~1.37 MB**)—fast to download, negligible storage footprint, zero bloat.
+- **Effortless One-Screen Workflow**: Skip arcane command-line flags—enter an IP/port, toggle Client or Server, and tap to test. Works seamlessly on touchscreens and Android TV remotes (with high-contrast D-pad focus borders), plus a one-tap English/Chinese toggle.
+- **Full-Featured, Pure Open Source**: Supports **Client and Server modes**, **Upload / Download testing**, **TCP / UDP with custom UDP bandwidth limits**, **1–64 parallel threads**, **1–120s duration control**, **real-time speed charts**, and **local test history with per-second intervals**. Zero ads, zero tracking, no background daemons, and F-Droid Reproducible Builds ready.
 
 ---
 
@@ -28,6 +31,7 @@ It supports **Client and Server modes**, **Upload / Download testing**, **TCP / 
 
 ## Features
 
+- **Ultra-Light & Android TV Ready**: Universal 4-ABI APK is only **~1.37 MB** with R8 shrinking enabled; every button, tab, chip, text field, slider, and history card features high-contrast focus borders for easy D-pad remote navigation.
 - **Client Mode**: Connect to any remote `iperf3` server with configurable host/IP, port (default `5201`), and direction (Upload / Download).
 - **Server Mode**: Turn your Android phone or TV into an `iperf3` listener accepting TCP / UDP tests from other devices on a custom port.
 - **TCP / UDP & Custom UDP Limit**: Switch freely between TCP and UDP; override iPerf3's default 1 Mbps UDP cap (`0` for unlimited, or values like `10M`, `100M`, `1G`).
@@ -45,8 +49,10 @@ It supports **Client and Server modes**, **Upload / Download testing**, **TCP / 
 
 Get the latest `app-release.apk` from [GitHub Releases](https://github.com/keaidang/iperf3-test-Android/releases/latest).
 
+- **APK Size**: **~1.37 MB** universal APK (all 4 ABIs, R8 enabled)
 - **Minimum OS**: Android 7.0 (API 24)
 - **ABIs**: `arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`
+- **Verification**: F-Droid Reproducible Builds supported
 
 ---
 
@@ -75,10 +81,11 @@ Get the latest `app-release.apk` from [GitHub Releases](https://github.com/keaid
 
 | Layer | Implementation |
 | --- | --- |
-| UI Framework | Jetpack Compose + Material 3 |
+| UI Framework | Jetpack Compose + Material 3 (high-contrast TV focus highlights) |
 | Architecture | MVVM + Kotlin Coroutines / StateFlow |
 | Storage | Room (SQLite) v4 |
 | Core Engine | Upstream [`esnet/iperf`](https://github.com/esnet/iperf) v3.21 git submodule, compiled via Android NDK 27 + CMake into `libiperf3.so` (16 KB page-size aligned) |
+| Size & Build | R8 code & resource shrinking (~1.37 MB universal APK) + deterministic CMake/Gradle reproducible builds |
 | Compatibility | `android:extractNativeLibs="true"` + explicit private `TMPDIR` / `TEMP` / `TMP` injection for full Android 7–16 compatibility (including Android ≤ 12) |
 
 ---
@@ -87,7 +94,7 @@ Get the latest `app-release.apk` from [GitHub Releases](https://github.com/keaid
 
 ### Prerequisites
 
-- **JDK 17**
+- **JDK 17 / 21**
 - **Android SDK** (API 36)
 - **Android NDK** `27.3.13750724` and **CMake** `3.22.1`
 - `sdk.dir` configured in `local.properties`

@@ -3,13 +3,16 @@
 **简体中文** | [English](README_EN.md)
 
 [![Release](https://img.shields.io/github/v/release/keaidang/iperf3-test-Android?label=Release)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
+[![APK Size](https://img.shields.io/badge/APK-~1.37%20MB-brightgreen.svg)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-3DDC84.svg?logo=android&logoColor=white)](https://github.com/keaidang/iperf3-test-Android/releases/latest)
 [![iPerf3](https://img.shields.io/badge/iPerf3-3.21-orange.svg)](https://github.com/esnet/iperf)
 
-**Pure iPerf3** 是一款纯净、无广告、完全开源的 Android 网络带宽测速工具，内置由官方 [`esnet/iperf`](https://github.com/esnet/iperf)（v3.21）源码通过 Android NDK 直接编译的核心引擎。
+**Pure iPerf3** 是一款**超轻量、超好用、纯净开源**的 Android 网络带宽测速工具，内置由官方 [`esnet/iperf`](https://github.com/esnet/iperf)（v3.21）源码直接编译的核心引擎。
 
-支持 **客户端 / 服务端双模式**、**上传 / 下载测速**、**TCP / UDP 协议切换与自定义 UDP 带宽限制**、**1–64 并发线程**、**1–120 秒时长调节**、**实时速率曲线** 与 **本地历史记录 / 区间详情**，兼容手机与 Android TV，支持中英文一键切换。
+- **极致小巧（全架构通用包仅 ~1.37 MB）**：同时内置 `arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86` 四大架构原生引擎与 Jetpack Compose 现代界面；启用 R8 代码与资源深度压缩后体积骤降约 **87%**（由 ~11.15 MB 降至仅 **~1.37 MB**），下载秒装、几乎不占存储空间、无任何冗余依赖。
+- **上手超方便，一屏直达**：告别晦涩命令行参数，输入 IP/端口、切换客户端或服务端、点一下即可开测；同时兼顾手机触控与 Android TV 遥控器（高对比度焦点边框），中英文一键切换。
+- **全能专业且纯粹开源**：支持 **客户端 / 服务端双模式**、**上传 / 下载测速**、**TCP / UDP 协议与自定义 UDP 带宽限制**、**1–64 并发线程**、**1–120 秒时长调节**、**实时速率曲线** 与 **本地历史记录 / 区间详情**；零广告、零跟踪、无后台常驻，支持 F-Droid 可复现构建校验。
 
 ---
 
@@ -28,6 +31,7 @@
 
 ## 核心功能
 
+- **极简轻量 & Android TV 适配**：全 4 架构通用 APK 仅约 **1.37 MB**（启用 R8 深度压缩）；所有按钮、选项卡、输入框、滑块与历史卡片均配备高对比度焦点边框，遥控器方向键操作一目了然。
 - **客户端模式**：连接任意远程 `iperf3` 服务端，自定义服务器 IP / 域名、端口（默认 `5201`）以及测试方向（上传 / 下载）。
 - **服务端模式**：将手机或电视作为 `iperf3` 监听端，自定义端口接收来自其他设备的 TCP / UDP 测速请求。
 - **TCP / UDP 协议与带宽限制**：自由切换 TCP 与 UDP；UDP 模式支持自定义带宽上限（`0` 表示不限速，或填 `10M`、`100M`、`1G` 等，突破默认 1 Mbps 限制）。
@@ -45,8 +49,10 @@
 
 前往 [GitHub Releases](https://github.com/keaidang/iperf3-test-Android/releases/latest) 下载最新 `app-release.apk`。
 
+- **安装包体积**：约 **1.37 MB**（含全 4 种架构，已启用 R8 深度压缩）
 - **最低系统**：Android 7.0（API 24）
 - **支持架构**：`arm64-v8a`、`armeabi-v7a`、`x86_64`、`x86`
+- **构建校验**：支持 F-Droid 可复现构建（Reproducible Builds）校验
 
 ---
 
@@ -75,10 +81,11 @@
 
 | 模块 | 实现 |
 | --- | --- |
-| UI 框架 | Jetpack Compose + Material 3（深色/浅色自适应） |
+| UI 框架 | Jetpack Compose + Material 3（深色/浅色自适应 + TV 高对比度焦点） |
 | 架构模式 | MVVM + Kotlin Coroutines / StateFlow |
 | 本地存储 | Room（SQLite）v4 |
 | 测速引擎 | Git Submodule 引入上游 [`esnet/iperf`](https://github.com/esnet/iperf) v3.21，经 Android NDK 27 + CMake 编译为 `libiperf3.so`（支持 16KB 页对齐） |
+| 体积与构建 | R8 代码与资源深度压缩（通用包仅 ~1.37 MB）+ 确定性 CMake/Gradle 可复现构建 |
 | 兼容与运行 | `android:extractNativeLibs="true"` + 显式注入私有 `TMPDIR` / `TEMP` / `TMP`，完整兼容 Android 7–16（含 Android 12 及以下设备） |
 
 ---
@@ -87,7 +94,7 @@
 
 ### 环境要求
 
-- **JDK 17**
+- **JDK 17 / 21**
 - **Android SDK**（API 36）
 - **Android NDK** `27.3.13750724` 与 **CMake** `3.22.1`
 - 在项目根目录 `local.properties` 配置 `sdk.dir`

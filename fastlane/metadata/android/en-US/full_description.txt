@@ -1,8 +1,15 @@
-Pure iPerf3 is a clean, ad-free Android client and server for iPerf3 network throughput testing.
+Pure iPerf3 is an ultra-tiny, clean, ad-free, open-source Android network bandwidth testing tool powered by the official esnet/iperf v3.21 engine.
 
-Features:
-- Client and server modes for LAN / WAN bandwidth testing
-- Real-time speed charts and live console output
-- Persistent test history stored locally on device (Room)
-- Configurable server address, port, protocol, duration, and parallel streams
-- Chinese and English interface support
+Ultra-Tiny Footprint:
+Ships native binaries for all 4 ABIs (arm64-v8a, armeabi-v7a, x86_64, x86) in a ~1.37 MB universal APK thanks to R8 code and resource shrinking. Fast to download and install, negligible storage use, zero ads, zero tracking, and no background daemons.
+
+Effortless One-Screen UI:
+Skip arcane command-line flags—configure and start tests in a single screen. Designed for both phones and Android TV remotes, with high-contrast D-pad focus borders across every control and a one-tap English / Simplified Chinese switcher.
+
+Key Features:
+- Client & Server Modes: Connect to any remote iPerf3 server, or turn your phone/TV into a listener for LAN and WAN throughput tests
+- Full Protocol & Parameter Control: Upload/Download modes, TCP/UDP switching, custom UDP bandwidth caps (0 for unlimited, breaking the default 1 Mbps limit), 1–64 parallel threads, and 1–120s duration control
+- Real-Time Chart & Dashboard: Live current, average, minimum, and peak throughput (Mbps), Canvas line chart, and per-second interval table
+- Local History & Interval Details: Persistent local test history powered by Room; tap any card to review full per-second interval results
+- Smart Diagnostics & Wide Compatibility: Clear localized error hints for closed ports, dropped handshakes, timeouts, busy servers, and invalid hosts; supports Android 7.0–16 and 16 KB page-size alignment
+- Open Source & Reproducible: Apache-2.0 licensed app with source-built esnet/iperf v3.21 core, supporting F-Droid Reproducible Builds

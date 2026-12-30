@@ -1,1 +1,2 @@
-- Add high-contrast focus borders across all controls for easier Android TV / D-pad remote navigation.
+- Enabled R8 code and resource shrinking, reducing the universal APK size by ~87% (from ~11.15 MB down to ~1.37 MB across all 4 ABIs).
+- Added high-contrast focus borders across all controls (buttons, tabs, chips, text fields, sliders, and history cards) for clearer Android TV / D-pad remote navigation.
