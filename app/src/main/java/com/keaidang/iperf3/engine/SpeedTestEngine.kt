@@ -34,6 +34,27 @@ data class SpeedTestState(
 class SpeedTestEngine(private val context: Context) {
     companion object {
         private const val TAG = "SpeedTestEngine"
+        internal const val MAX_CLIENT_HISTORY_SAMPLES = 3600
+        internal const val MAX_SERVER_HISTORY_SAMPLES = 600
+        private val BANDWIDTH_PATTERN: Pattern = Pattern.compile("(?i)([0-9]+(?:\\.[0-9]+)?)\\s+([KMGT]?bits?/sec)")
+
+        internal fun parseBandwidth(line: String): Float? {
+            // e.g. [  5]   0.00-1.00   sec  11.4 MBytes  95.7 Mbits/sec
+            // Or   [  5]   0.00-1.00   sec  0.00 Bytes  0.00 bits/sec
+            val matcher = BANDWIDTH_PATTERN.matcher(line)
+            if (matcher.find()) {
+                val value = matcher.group(1)?.toFloatOrNull() ?: return null
+                val unit = matcher.group(2)?.uppercase(Locale.US) ?: return null
+                return when {
+                    unit.startsWith("T") -> value * 1_000_000f
+                    unit.startsWith("G") -> value * 1_000f
+                    unit.startsWith("M") -> value
+                    unit.startsWith("K") -> value / 1_000f
+                    else -> value / 1_000_000f // bits/sec
+                }
+            }
+            return null
+        }
     }
 
     private val _state = MutableStateFlow(SpeedTestState())
@@ -104,24 +125,6 @@ class SpeedTestEngine(private val context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Failed to terminate iperf3 process cleanly", e)
         }
-    }
-
-    private fun parseBandwidth(line: String): Float? {
-        // e.g. [  5]   0.00-1.00   sec  11.4 MBytes  95.7 Mbits/sec
-        // Or [SUM]   0.00-1.00   sec  22.8 MBytes  191 Mbits/sec
-        val pattern = Pattern.compile("(?i)([0-9.]+)\\s+([KMGT]bits?/sec)")
-        val matcher = pattern.matcher(line)
-        if (matcher.find()) {
-            val value = matcher.group(1)?.toFloatOrNull() ?: return null
-            val unit = matcher.group(2)?.uppercase() ?: return null
-            return when {
-                unit.startsWith("G") -> value * 1000f
-                unit.startsWith("M") -> value
-                unit.startsWith("K") -> value / 1000f
-                else -> value / 1000000f
-            }
-        }
-        return null
     }
 
     private fun isChineseLocale(): Boolean {
@@ -257,7 +260,7 @@ class SpeedTestEngine(private val context: Context) {
                             val mbps = parseBandwidth(line)
                             if (mbps != null) {
                                 history.add(mbps)
-                                if (history.size > 60) history.removeAt(0)
+                                if (history.size > MAX_SERVER_HISTORY_SAMPLES) history.removeAt(0)
                                 val max = history.maxOrNull() ?: 0f
                                 val min = history.minOrNull() ?: 0f
                                 val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f
@@ -338,7 +341,8 @@ class SpeedTestEngine(private val context: Context) {
                 if (isUdp) {
                     args.add("-u")
                     args.add("-b")
-                    args.add(if (udpBandwidth.isBlank()) "0" else udpBandwidth)
+                    val normalizedBandwidth = udpBandwidth.trim()
+                    args.add(if (normalizedBandwidth.isEmpty()) "0" else normalizedBandwidth)
                 }
 
                 val pb = createProcessBuilder(args)
@@ -371,7 +375,7 @@ class SpeedTestEngine(private val context: Context) {
                             val mbps = parseBandwidth(line)
                             if (mbps != null) {
                                 history.add(mbps)
-                                if (history.size > 60) history.removeAt(0)
+                                if (history.size > MAX_CLIENT_HISTORY_SAMPLES) history.removeAt(0)
                                 val max = history.maxOrNull() ?: 0f
                                 val min = history.minOrNull() ?: 0f
                                 val avg = if (history.isNotEmpty()) history.average().toFloat() else 0f

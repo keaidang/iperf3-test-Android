@@ -1,0 +1,3 @@
+- Fix Android TV focus jumping to the top Language button when starting/stopping a test; focus now stays on Stop Test while running and returns to Start Test / Start Listener afterward.
+- Add Android TV Leanback launcher entry (LEANBACK_LAUNCHER) and 320x180 TV banner.
+- Fix slider integer step counts, duplicate error banner while running, Android <= 12 persisted locale across restarts, >60s test history truncation, and bare bits/sec bandwidth parsing.

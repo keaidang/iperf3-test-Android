@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 class SpeedTestViewModel(application: Application) : AndroidViewModel(application) {
     private val database = AppDatabase.getDatabase(application)
@@ -79,7 +80,8 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
                         minBandwidthMbps = finalState.minBandwidthMbps,
                         bandwidthHistoryString = finalState.bandwidthHistory.joinToString(","),
                         protocol = if (isUdp) {
-                            if (udpBandwidth == "0" || udpBandwidth.isBlank()) "UDP (Unlimited)" else "UDP ($udpBandwidth)"
+                            val normalizedBandwidth = udpBandwidth.trim()
+                            if (normalizedBandwidth == "0" || normalizedBandwidth.isEmpty()) "UDP (Unlimited)" else "UDP ($normalizedBandwidth)"
                         } else "TCP",
                         duration = duration
                     )
@@ -115,13 +117,14 @@ class SpeedTestViewModel(application: Application) : AndroidViewModel(applicatio
                         mode = if (isUpload) "UPLOAD" else "DOWNLOAD",
                         targetHost = host,
                         port = port.toIntOrNull() ?: 5201,
-                        threadCount = threadCount.toInt(),
+                        threadCount = threadCount.roundToInt(),
                         maxBandwidthMbps = current.maxBandwidthMbps,
                         averageBandwidthMbps = current.avgBandwidthMbps,
                         minBandwidthMbps = current.minBandwidthMbps,
                         bandwidthHistoryString = current.bandwidthHistory.joinToString(","),
                         protocol = if (isUdp) {
-                            if (udpBandwidth == "0" || udpBandwidth.isBlank()) "UDP (Unlimited)" else "UDP ($udpBandwidth)"
+                            val normalizedBandwidth = udpBandwidth.trim()
+                            if (normalizedBandwidth == "0" || normalizedBandwidth.isEmpty()) "UDP (Unlimited)" else "UDP ($normalizedBandwidth)"
                         } else "TCP",
                         duration = current.bandwidthHistory.size
                     )

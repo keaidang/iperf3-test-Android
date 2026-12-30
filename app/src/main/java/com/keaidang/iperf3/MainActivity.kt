@@ -1,6 +1,8 @@
 package com.keaidang.iperf3
 
 import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
@@ -30,6 +32,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -37,7 +41,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +58,10 @@ import com.keaidang.iperf3.ui.theme.MyApplicationTheme
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlin.math.max
+import kotlin.math.roundToInt
+
+private const val PREFS_NAME = "SpeedTestPrefs"
+private const val KEY_APP_LOCALE = "app_locale"
 
 private val TvFocusBorderColor = Color(0xFFFFD54F)
 private val TvFocusInnerContrastColor = Color(0xCC0D111A)
@@ -135,6 +146,22 @@ private fun TvFilterChip(
 class MainActivity : ComponentActivity() {
     private val viewModel: SpeedTestViewModel by viewModels()
 
+    override fun attachBaseContext(newBase: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            val savedLang = newBase.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_APP_LOCALE, null)
+            if (!savedLang.isNullOrBlank()) {
+                val locale = Locale(savedLang)
+                Locale.setDefault(locale)
+                val config = Configuration(newBase.resources.configuration)
+                config.setLocale(locale)
+                super.attachBaseContext(newBase.createConfigurationContext(config))
+                return
+            }
+        }
+        super.attachBaseContext(newBase)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -207,11 +234,12 @@ class MainActivity : ComponentActivity() {
             val localeManager = getSystemService(LocaleManager::class.java)
             localeManager.applicationLocales = LocaleList.forLanguageTags(languageCode)
         } else {
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_APP_LOCALE, languageCode)
+                .apply()
             val locale = Locale(languageCode)
             Locale.setDefault(locale)
-            val config = resources.configuration
-            config.setLocale(locale)
-            resources.updateConfiguration(config, resources.displayMetrics)
             recreate()
         }
     }
@@ -224,6 +252,15 @@ fun MainScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier) {
 
     var isClientMode by remember { mutableStateOf(viewModel.isClientMode) }
     var selectedRecordForDetail by remember { mutableStateOf<TestRecord?>(null) }
+    var wasRunning by remember { mutableStateOf(false) }
+    var focusStartButton by remember { mutableStateOf(false) }
+
+    LaunchedEffect(engineState.isRunning) {
+        if (wasRunning && !engineState.isRunning) {
+            focusStartButton = true
+        }
+        wasRunning = engineState.isRunning
+    }
 
     if (selectedRecordForDetail != null) {
         HistoryDetailDialog(
@@ -262,6 +299,8 @@ fun MainScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier) {
                 TestConfigurationView(
                     viewModel = viewModel,
                     isClientMode = isClientMode,
+                    focusStartButton = focusStartButton,
+                    onStartButtonFocused = { focusStartButton = false },
                     onModeChange = { 
                         isClientMode = it 
                         viewModel.isClientMode = it
@@ -318,6 +357,8 @@ fun MainScreen(viewModel: SpeedTestViewModel, modifier: Modifier = Modifier) {
 fun TestConfigurationView(
     viewModel: SpeedTestViewModel,
     isClientMode: Boolean,
+    focusStartButton: Boolean = false,
+    onStartButtonFocused: () -> Unit = {},
     onModeChange: (Boolean) -> Unit,
     onStartClient: (String, Int, Boolean, Int, Int, Boolean, String) -> Unit,
     onStartServer: (Int) -> Unit,
@@ -326,10 +367,23 @@ fun TestConfigurationView(
     var host by remember { mutableStateOf(viewModel.host) }
     var port by remember { mutableStateOf(viewModel.port) }
     var isUpload by remember { mutableStateOf(viewModel.isUpload) }
-    var threadCount by remember { mutableFloatStateOf(viewModel.threadCount) }
+    var threadCount by remember { mutableFloatStateOf(viewModel.threadCount.roundToInt().coerceIn(1, 64).toFloat()) }
     var isUdp by remember { mutableStateOf(viewModel.isUdp) }
-    var duration by remember { mutableFloatStateOf(viewModel.duration) }
+    var duration by remember { mutableFloatStateOf(viewModel.duration.roundToInt().coerceIn(1, 120).toFloat()) }
     var udpBandwidth by remember { mutableStateOf(viewModel.udpBandwidth) }
+
+    val startButtonFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+
+    LaunchedEffect(focusStartButton) {
+        if (focusStartButton) {
+            if (inputModeManager.inputMode == InputMode.Keyboard) {
+                withFrameNanos { }
+                runCatching { startButtonFocusRequester.requestFocus() }
+            }
+            onStartButtonFocused()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -431,22 +485,22 @@ fun TestConfigurationView(
             }
             
             Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.threads_count, threadCount.toInt()))
+            Text(stringResource(R.string.threads_count, threadCount.roundToInt()))
             Slider(
                 value = threadCount,
-                onValueChange = { threadCount = it },
+                onValueChange = { threadCount = it.roundToInt().coerceIn(1, 64).toFloat() },
                 valueRange = 1f..64f,
-                steps = 63,
+                steps = 62,
                 modifier = Modifier.fillMaxWidth().tvFocusHighlight(cornerRadius = 12.dp)
             )
             
             Spacer(modifier = Modifier.height(16.dp))
-            Text(stringResource(R.string.test_duration, duration.toInt()))
+            Text(stringResource(R.string.test_duration, duration.roundToInt()))
             Slider(
                 value = duration,
-                onValueChange = { duration = it },
+                onValueChange = { duration = it.roundToInt().coerceIn(1, 120).toFloat() },
                 valueRange = 1f..120f,
-                steps = 119,
+                steps = 118,
                 modifier = Modifier.fillMaxWidth().tvFocusHighlight(cornerRadius = 12.dp)
             )
             
@@ -455,9 +509,13 @@ fun TestConfigurationView(
             Button(
                 onClick = { 
                     val p = port.toIntOrNull() ?: 5201
-                    onStartClient(host, p, isUpload, threadCount.toInt(), duration.toInt(), isUdp, udpBandwidth) 
+                    onStartClient(host, p, isUpload, threadCount.roundToInt(), duration.roundToInt(), isUdp, udpBandwidth) 
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .focusRequester(startButtonFocusRequester)
+                    .tvFocusHighlight(cornerRadius = 28.dp)
             ) {
                 Icon(Icons.Default.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -482,7 +540,11 @@ fun TestConfigurationView(
                     val p = port.toIntOrNull() ?: 5201
                     onStartServer(p) 
                 },
-                modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .focusRequester(startButtonFocusRequester)
+                    .tvFocusHighlight(cornerRadius = 28.dp)
             ) {
                 Icon(Icons.Default.NetworkCheck, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -498,20 +560,22 @@ fun ActiveTestView(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val stopButtonFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+
+    LaunchedEffect(Unit) {
+        if (inputModeManager.inputMode == InputMode.Keyboard) {
+            withFrameNanos { }
+            runCatching { stopButtonFocusRequester.requestFocus() }
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (state.error != null) {
-            Text(
-                "Error: ${state.error}", 
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-
         Text(stringResource(R.string.bandwidth), style = MaterialTheme.typography.titleLarge)
         Text(
             text = String.format(Locale.US, "%.1f Mbps", state.currentBandwidthMbps),
@@ -617,7 +681,11 @@ fun ActiveTestView(
         Button(
             onClick = onStop, 
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-            modifier = Modifier.fillMaxWidth().height(56.dp).tvFocusHighlight(cornerRadius = 28.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .focusRequester(stopButtonFocusRequester)
+                .tvFocusHighlight(cornerRadius = 28.dp)
         ) {
             Icon(Icons.Default.Stop, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))
@@ -641,9 +709,10 @@ fun HistoryCard(record: TestRecord, onClick: () -> Unit, modifier: Modifier = Mo
         else -> record.mode
     }
     
-    val isZh = Locale.getDefault().language == "zh"
+    val activeLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    val isZh = activeLocale.language.equals("zh", ignoreCase = true)
     val datePattern = if (isZh) "yyyy-MM-dd HH:mm" else "MMM dd, HH:mm"
-    val date = SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(record.timestamp))
+    val date = SimpleDateFormat(datePattern, activeLocale).format(Date(record.timestamp))
 
     var isFocused by remember { mutableStateOf(false) }
 
@@ -678,17 +747,17 @@ fun HistoryCard(record: TestRecord, onClick: () -> Unit, modifier: Modifier = Mo
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${stringResource(R.string.avg_bandwidth)} ${String.format(Locale.getDefault(), "%.1f", record.averageBandwidthMbps)} Mbps",
+                    text = "${stringResource(R.string.avg_bandwidth)} ${String.format(activeLocale, "%.1f", record.averageBandwidthMbps)} Mbps",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${stringResource(R.string.max_label)} ${String.format(Locale.getDefault(), "%.1f", record.maxBandwidthMbps)} Mbps",
+                    text = "${stringResource(R.string.max_label)} ${String.format(activeLocale, "%.1f", record.maxBandwidthMbps)} Mbps",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${stringResource(R.string.min_label)} ${String.format(Locale.getDefault(), "%.1f", record.minBandwidthMbps)} Mbps",
+                    text = "${stringResource(R.string.min_label)} ${String.format(activeLocale, "%.1f", record.minBandwidthMbps)} Mbps",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -714,9 +783,10 @@ fun HistoryDetailDialog(record: TestRecord, onDismiss: () -> Unit) {
                     .fillMaxWidth()
                     .padding(vertical = 8.dp)
             ) {
-                val isZh = Locale.getDefault().language == "zh"
+                val activeLocale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+                val isZh = activeLocale.language.equals("zh", ignoreCase = true)
                 val datePattern = if (isZh) "yyyy-MM-dd HH:mm:ss" else "MMM dd, yyyy HH:mm:ss"
-                val dateStr = SimpleDateFormat(datePattern, Locale.getDefault()).format(Date(record.timestamp))
+                val dateStr = SimpleDateFormat(datePattern, activeLocale).format(Date(record.timestamp))
                 
                 val localizedType = when(record.type) {
                     "CLIENT" -> stringResource(R.string.client)
@@ -756,19 +826,19 @@ fun HistoryDetailDialog(record: TestRecord, onDismiss: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.average), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(String.format(Locale.getDefault(), "%.1f", record.averageBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(String.format(activeLocale, "%.1f", record.averageBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Mbps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.max), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(String.format(Locale.getDefault(), "%.1f", record.maxBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(String.format(activeLocale, "%.1f", record.maxBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Mbps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.min), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(String.format(Locale.getDefault(), "%.1f", record.minBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(String.format(activeLocale, "%.1f", record.minBandwidthMbps), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("Mbps", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -799,7 +869,7 @@ fun HistoryDetailDialog(record: TestRecord, onDismiss: () -> Unit) {
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text("${index}.00-${index + 1}.00s", style = MaterialTheme.typography.bodySmall)
-                                Text(String.format(Locale.getDefault(), "%.1f Mbps", valMbps), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                Text(String.format(activeLocale, "%.1f Mbps", valMbps), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }

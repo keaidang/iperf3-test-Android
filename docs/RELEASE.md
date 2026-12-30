@@ -10,7 +10,7 @@
 | --- | --- |
 | 应用名称 | Pure iPerf3 |
 | Application ID / Namespace | `com.keaidang.iperf3` |
-| 当前基线版本 | `v1.11`（`versionCode = 12`） |
+| 当前基线版本 | `v1.12`（`versionCode = 13`） |
 | 最低 / 目标系统 | `minSdk = 24`（Android 7.0）/ `targetSdk = 36` |
 | 支持 ABI | `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` |
 | 分发渠道 | GitHub Releases、F-Droid（Reproducible Builds） |
@@ -128,8 +128,8 @@ Binaries:
   https://github.com/keaidang/iperf3-test-Android/releases/download/v%v/app-release.apk
 
 Builds:
-  - versionName: '1.11'
-    versionCode: 12
+  - versionName: '1.12'
+    versionCode: 13
     commit: <40位完整CommitSHA>
     subdir: app
     submodules: true
